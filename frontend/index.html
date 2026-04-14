@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Mentor AI Dashboard</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f7fa;
+      margin: 0;
+      padding: 20px;
+      color: #333;
+    }
+
+    h1 {
+      margin-bottom: 20px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: white;
+      padding: 16px;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    input, select, textarea {
+      width: 100%;
+      margin-top: 8px;
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    button {
+      margin-top: 10px;
+      padding: 10px;
+      background: #007bff;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #0056b3;
+    }
+
+    .output {
+      margin-top: 10px;
+      padding: 10px;
+      background: #f0f0f0;
+      border-radius: 6px;
+      font-size: 13px;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+
+<body>
+
+<h1>Mentor AI Dashboard</h1>
+
+<div class="grid">
+
+  <!-- PDF Upload -->
+  <div class="card">
+    <h3>Upload Question PDF</h3>
+    <input type="file" id="pdfFile">
+    <button onclick="uploadPDF()">Upload</button>
+    <div id="pdfOutput" class="output"></div>
+  </div>
+
+  <!-- Create Question -->
+  <div class="card">
+    <h3>Create Question</h3>
+    <input id="title" placeholder="Title">
+    <textarea id="desc" placeholder="Description"></textarea>
+    <input id="options" placeholder="Options (comma separated)">
+    <input id="answer" placeholder="Answer">
+    <input id="concept" placeholder="Concept">
+
+    <select id="difficulty">
+      <option>Easy</option>
+      <option>Medium</option>
+      <option>Hard</option>
+    </select>
+
+    <button onclick="createQuestion()">Save</button>
+  </div>
+
+  <!-- AI Generate -->
+  <div class="card">
+    <h3>Generate Question (AI)</h3>
+    <input id="aiConcept" placeholder="Concept">
+
+    <select id="aiDifficulty">
+      <option>Easy</option>
+      <option>Medium</option>
+      <option>Hard</option>
+    </select>
+
+    <button onclick="generateAI()">Generate</button>
+    <div id="aiOutput" class="output"></div>
+  </div>
+
+  <!-- Diagnostic -->
+  <div class="card">
+    <h3>Diagnostic Test</h3>
+    <button onclick="startTest()">Start Test</button>
+    <div id="testArea"></div>
+  </div>
+
+  <!-- Analytics -->
+  <div class="card">
+    <h3>Student Analytics</h3>
+    <input id="studentId" placeholder="Student ID">
+    <button onclick="getAnalytics()">Get Analytics</button>
+    <div id="analyticsOutput" class="output"></div>
+  </div>
+
+</div>
+
+<script>
+
+const BASE = "http://127.0.0.1:8000";
+
+// API helper
+async function api(url, method="GET", body=null, isForm=false) {
+  const options = {
+    method,
+    headers: isForm ? {} : {"Content-Type": "application/json"},
+    body: body ? (isForm ? body : JSON.stringify(body)) : null
+  };
+
+  const res = await fetch(BASE + url, options);
+
+  try {
+    return await res.json();
+  } catch {
+    return await res.text();
+  }
+}
+
+
+// PDF Upload
+async function uploadPDF() {
+  const file = document.getElementById("pdfFile").files[0];
+
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const res = await api("/upload/pdf", "POST", formData, true);
+
+  document.getElementById("pdfOutput").innerText =
+    JSON.stringify(res, null, 2);
+}
+
+
+// Create Question
+async function createQuestion() {
+
+  const data = {
+    title: title.value,
+    description: desc.value,
+    options: options.value.split(","),
+    answer: answer.value,
+    concept: concept.value,
+    difficulty: difficulty.value,
+    marks: 5,
+    moduleId: "default"
+  };
+
+  const res = await api("/questions/", "POST", data);
+  alert(JSON.stringify(res));
+}
+
+
+// AI Generate
+async function generateAI() {
+  const res = await api("/questions/rag-generate", "POST", {
+    concept: aiConcept.value,
+    difficulty: aiDifficulty.value
+  });
+
+  aiOutput.innerText = JSON.stringify(res, null, 2);
+}
+
+
+// Diagnostic
+let questions = [];
+
+async function startTest() {
+  const res = await api("/diagnostic/generate");
+
+  questions = res.questions;
+
+  let html = "";
+
+  questions.forEach((q, i) => {
+    html += `<p>${i+1}. ${q.title}</p>`;
+
+    q.options.forEach(opt => {
+      html += `
+        <label>
+          <input type="radio" name="q${i}" value="${opt}">
+          ${opt}
+        </label><br/>
+      `;
+    });
+  });
+
+  html += `<button onclick="submitTest()">Submit</button>`;
+
+  document.getElementById("testArea").innerHTML = html;
+}
+
+
+// Submit Test
+async function submitTest() {
+
+  const answers = questions.map((q, i) => {
+    const selected = document.querySelector(`input[name="q${i}"]:checked`);
+
+    return {
+      questionId: q.id,
+      concept: q.concept,
+      selected: selected ? selected.value : "",
+      correct: selected && selected.value === q.answer
+    };
+  });
+
+  await api("/diagnostic/submit", "POST", {
+    studentId: "student1",
+    answers
+  });
+
+  alert("Submitted");
+}
+
+
+// Analytics
+async function getAnalytics() {
+  const res = await api("/analytics/student/" + studentId.value);
+
+  analyticsOutput.innerText = JSON.stringify(res, null, 2);
+}
+
+</script>
+
+</body>
+</html>

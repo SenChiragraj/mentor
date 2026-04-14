@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+motor
+pydantic
+langchain
+langchain-groq
+langgraph
+sentence-transformers
+faiss-cpu
+sqlalchemy
+aiosqlite
+pypdf
+python-multipart
